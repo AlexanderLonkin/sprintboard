@@ -16,11 +16,15 @@ def endpoint(*methods, public=False):
         @wraps(view)
         def wrapped(request, *args, **kwargs):
             if request.method not in methods:
-                response = JsonResponse({"error": "method_not_allowed"}, status=405)
+                response = JsonResponse(
+                    {"error": "method_not_allowed"}, status=405,
+                )
                 response["Allow"] = ", ".join(methods)
                 return response
             if not public and not request.user.is_authenticated:
-                return JsonResponse({"error": "authentication_required"}, status=401)
+                return JsonResponse(
+                    {"error": "authentication_required"}, status=401,
+                )
             try:
                 return view(request, *args, **kwargs)
             except APIError as exc:
@@ -69,14 +73,24 @@ def page(request, queryset, serialize):
     values = []
     for key, default in (("page", "1"), ("page_size", "20")):
         raw = request.GET.get(key, default)
-        if not raw.isascii() or not raw.isdecimal() or len(raw) > 9 or int(raw) < 1:
+        if (
+            not raw.isascii()
+            or not raw.isdecimal()
+            or len(raw) > 9
+            or int(raw) < 1
+        ):
             raise APIError("invalid_query")
         values.append(int(raw))
     number, size = values
     if size > 100:
         raise APIError("invalid_query")
     offset = (number - 1) * size
-    return JsonResponse({"count": queryset.count(), "results": [serialize(item) for item in queryset[offset:offset + size]]})
+    return JsonResponse({
+        "count": queryset.count(),
+        "results": [
+            serialize(item) for item in queryset[offset:offset + size]
+        ],
+    })
 
 
 def csrf_failure(request, reason=""):

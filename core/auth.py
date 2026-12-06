@@ -25,7 +25,10 @@ def csrf(request):
 def register(request):
     data = body(request, {"username", "password"}, {"username", "password"})
     username, password = data["username"], data["password"]
-    if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{3,30}", username):
+    if (
+        not isinstance(username, str)
+        or not re.fullmatch(r"[A-Za-z0-9_.-]{3,30}", username)
+    ):
         raise APIError("invalid_value")
     if not isinstance(password, str) or len(password) > 128:
         raise APIError("invalid_value")
@@ -35,7 +38,9 @@ def register(request):
         raise APIError("invalid_password")
     try:
         with transaction.atomic():
-            user = User.objects.create_user(username=username, password=password)
+            user = User.objects.create_user(
+                username=username, password=password,
+            )
     except IntegrityError:
         raise APIError("username_taken", 409)
     return JsonResponse(user_data(user), status=201)
@@ -48,7 +53,9 @@ def sign_in(request):
         raise APIError("invalid_value")
     if len(data["username"]) > 30 or len(data["password"]) > 128:
         raise APIError("invalid_credentials", 401)
-    user = authenticate(request, username=data["username"], password=data["password"])
+    user = authenticate(
+        request, username=data["username"], password=data["password"],
+    )
     if user is None:
         raise APIError("invalid_credentials", 401)
     login(request, user)

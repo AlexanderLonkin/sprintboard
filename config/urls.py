@@ -1,4 +1,5 @@
 from django.urls import include, path
+
 from core import auth
 from core.http import health
 

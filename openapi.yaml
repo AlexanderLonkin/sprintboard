@@ -1,31 +1,948 @@
-openapi: 3.0.3
+openapi: "3.0.3"
 info:
-  title: SprintBoard API
-  version: 0.1.0
-  description: Дополните спецификацию по docs/requirements.md. Начните до реализации API.
-servers:
-  - url: http://127.0.0.1:8000
+  title: "SprintBoard API"
+  version: "1.0.0"
+  description: "API совместной работы над задачами. Закрытые операции доступны по сессии. Архивные проекты доступны участникам для чтения. Списки возвращают count до пагинации и пустой results за пределами последней страницы. Параметры списка нельзя повторять."
+servers: [{"url":"http://127.0.0.1:8000"}]
+security: [{"sessionAuth":[]}]
 paths:
-  /api/health/:
+  "/api/health/":
     get:
-      operationId: health
+      operationId: "health"
+      summary: "Проверить работоспособность API"
       security: []
       responses:
-        '200':
-          description: Сервер работает
+        "200":
+          description: "Проверить работоспособность API"
           content:
-            application/json:
-              schema:
-                type: object
-                required: [status]
-                additionalProperties: false
-                properties:
-                  status:
-                    type: string
-                    enum: [ok]
+            "application/json":
+              schema: {"$ref":"#/components/schemas/Health"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+  "/api/auth/csrf/":
+    get:
+      operationId: "getCsrf"
+      summary: "Получить CSRF-токен"
+      security: []
+      responses:
+        "200":
+          description: "Получить CSRF-токен"
+          headers:
+            "Set-Cookie":
+              description: "Устанавливает cookie csrftoken."
+              schema: {"type":"string"}
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/CsrfToken"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+  "/api/auth/register/":
+    post:
+      operationId: "register"
+      summary: "Зарегистрировать пользователя"
+      security: []
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref":"#/components/schemas/Register"}
+      responses:
+        "201":
+          description: "Зарегистрировать пользователя"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/User"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_json_invalid_fields_invalid_value_invalid_password"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+        "409": {"$ref":"#/components/responses/Error409_username_taken"}
+        "415": {"$ref":"#/components/responses/Error415_unsupported_media_type"}
+  "/api/auth/login/":
+    post:
+      operationId: "login"
+      summary: "Начать сессию"
+      security: []
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref":"#/components/schemas/Login"}
+      responses:
+        "200":
+          description: "Начать сессию"
+          headers:
+            "Set-Cookie":
+              description: "Устанавливает cookie sessionid и обновляет csrftoken."
+              schema: {"type":"string"}
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/User"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_json_invalid_fields_invalid_value"}
+        "401": {"$ref":"#/components/responses/Error401_invalid_credentials"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+        "415": {"$ref":"#/components/responses/Error415_unsupported_media_type"}
+  "/api/auth/logout/":
+    post:
+      operationId: "logout"
+      summary: "Завершить сессию"
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      responses:
+        "204":
+          description: "Операция выполнена, тело ответа отсутствует."
+          headers:
+            "Set-Cookie":
+              description: "Удаляет cookie sessionid."
+              schema: {"type":"string"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+  "/api/auth/me/":
+    get:
+      operationId: "getCurrentUser"
+      summary: "Получить текущего пользователя"
+      responses:
+        "200":
+          description: "Получить текущего пользователя"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/User"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+  "/api/projects/":
+    get:
+      operationId: "listProjects"
+      summary: "Получить проекты текущего пользователя"
+      description: "Включает архивные проекты. Сортировка по created_at и ID по убыванию."
+      parameters: [{"$ref":"#/components/parameters/Page"},{"$ref":"#/components/parameters/PageSize"}]
+      responses:
+        "200":
+          description: "Получить проекты текущего пользователя"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/ProjectPage"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_query"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+    post:
+      operationId: "createProject"
+      summary: "Создать проект"
+      description: "Текущий пользователь становится владельцем и участником активного проекта."
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref":"#/components/schemas/CreateProject"}
+      responses:
+        "201":
+          description: "Создать проект"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/Project"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_json_invalid_fields_invalid_value"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+        "415": {"$ref":"#/components/responses/Error415_unsupported_media_type"}
+  "/api/projects/{project_id}/":
+    parameters: [{"$ref":"#/components/parameters/ProjectId"}]
+    get:
+      operationId: "getProject"
+      summary: "Получить проект"
+      responses:
+        "200":
+          description: "Получить проект"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/Project"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+    patch:
+      operationId: "updateProject"
+      summary: "Изменить настройки проекта"
+      description: "Доступно владельцу, в том числе в архиве."
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref":"#/components/schemas/UpdateProject"}
+      responses:
+        "200":
+          description: "Изменить настройки проекта"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/Project"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_json_invalid_fields_invalid_value"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed_forbidden"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+        "415": {"$ref":"#/components/responses/Error415_unsupported_media_type"}
+  "/api/projects/{project_id}/members/":
+    parameters: [{"$ref":"#/components/parameters/ProjectId"}]
+    get:
+      operationId: "listMembers"
+      summary: "Получить участников проекта"
+      description: "Сортировка по возрастанию ID пользователя."
+      parameters: [{"$ref":"#/components/parameters/Page"},{"$ref":"#/components/parameters/PageSize"}]
+      responses:
+        "200":
+          description: "Получить участников проекта"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/MemberPage"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_query"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+    post:
+      operationId: "addMember"
+      summary: "Добавить участника по логину"
+      description: "Только владелец активного проекта. Логин учитывает регистр."
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref":"#/components/schemas/AddMember"}
+      responses:
+        "201":
+          description: "Добавить участника по логину"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/Member"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_json_invalid_fields_invalid_value"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed_forbidden"}
+        "404": {"$ref":"#/components/responses/Error404_not_found_user_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+        "409": {"$ref":"#/components/responses/Error409_project_archived_membership_exists"}
+        "415": {"$ref":"#/components/responses/Error415_unsupported_media_type"}
+  "/api/projects/{project_id}/members/{user_id}/":
+    parameters: [{"$ref":"#/components/parameters/ProjectId"},{"$ref":"#/components/parameters/UserId"}]
+    delete:
+      operationId: "removeMember"
+      summary: "Удалить участника проекта"
+      description: "Только владелец активного проекта. Удаление недоступно для владельца и назначенных исполнителей."
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      responses:
+        "204":
+          description: "Операция выполнена, тело ответа отсутствует."
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed_forbidden"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+        "409": {"$ref":"#/components/responses/Error409_project_archived_owner_required_member_in_use"}
+  "/api/projects/{project_id}/tasks/":
+    parameters: [{"$ref":"#/components/parameters/ProjectId"}]
+    get:
+      operationId: "listTasks"
+      summary: "Получить задачи проекта"
+      description: "Фильтры применяются одновременно. Сортировка по created_at и ID по убыванию."
+      parameters: [{"$ref":"#/components/parameters/Page"},{"$ref":"#/components/parameters/PageSize"},{"$ref":"#/components/parameters/Status"},{"$ref":"#/components/parameters/Priority"},{"$ref":"#/components/parameters/Assignee"},{"$ref":"#/components/parameters/Search"},{"$ref":"#/components/parameters/Overdue"}]
+      responses:
+        "200":
+          description: "Получить задачи проекта"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/TaskPage"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_query"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+    post:
+      operationId: "createTask"
+      summary: "Создать задачу"
+      description: "Начальный статус todo. Исполнителем может быть участник проекта."
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref":"#/components/schemas/CreateTask"}
+      responses:
+        "201":
+          description: "Создать задачу"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/Task"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_json_invalid_fields_invalid_value_invalid_assignee"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+        "409": {"$ref":"#/components/responses/Error409_project_archived"}
+        "415": {"$ref":"#/components/responses/Error415_unsupported_media_type"}
+  "/api/projects/{project_id}/summary/":
+    parameters: [{"$ref":"#/components/parameters/ProjectId"}]
+    get:
+      operationId: "getSummary"
+      summary: "Получить сводку проекта"
+      description: "Сводка всегда включает все четыре статуса. Параметры запроса запрещены."
+      responses:
+        "200":
+          description: "Получить сводку проекта"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/Summary"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_query"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+  "/api/tasks/{task_id}/":
+    parameters: [{"$ref":"#/components/parameters/TaskId"}]
+    get:
+      operationId: "getTask"
+      summary: "Получить задачу"
+      responses:
+        "200":
+          description: "Получить задачу"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/Task"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+    patch:
+      operationId: "updateTask"
+      summary: "Изменить задачу"
+      description: "Значение null снимает назначение или срок. Повтор прежних значений сохраняет updated_at и историю."
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref":"#/components/schemas/UpdateTask"}
+      responses:
+        "200":
+          description: "Изменить задачу"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/Task"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_json_invalid_fields_invalid_value_invalid_assignee"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+        "409": {"$ref":"#/components/responses/Error409_project_archived"}
+        "415": {"$ref":"#/components/responses/Error415_unsupported_media_type"}
+    delete:
+      operationId: "deleteTask"
+      summary: "Удалить задачу с комментариями и историей"
+      description: "Доступно владельцу или создателю задачи, пока он состоит в активном проекте."
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      responses:
+        "204":
+          description: "Операция выполнена, тело ответа отсутствует."
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed_forbidden"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+        "409": {"$ref":"#/components/responses/Error409_project_archived"}
+  "/api/tasks/{task_id}/transition/":
+    parameters: [{"$ref":"#/components/parameters/TaskId"}]
+    post:
+      operationId: "transitionTask"
+      summary: "Изменить статус задачи"
+      description: "Разрешённые переходы: todo → in_progress, in_progress → todo или review, review → in_progress или done, done → todo."
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref":"#/components/schemas/Transition"}
+      responses:
+        "200":
+          description: "Изменить статус задачи"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/Task"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_json_invalid_fields_invalid_value"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+        "409": {"$ref":"#/components/responses/Error409_project_archived_invalid_transition"}
+        "415": {"$ref":"#/components/responses/Error415_unsupported_media_type"}
+  "/api/tasks/{task_id}/comments/":
+    parameters: [{"$ref":"#/components/parameters/TaskId"}]
+    get:
+      operationId: "listComments"
+      summary: "Получить комментарии задачи"
+      description: "Сортировка по created_at и ID по возрастанию."
+      parameters: [{"$ref":"#/components/parameters/Page"},{"$ref":"#/components/parameters/PageSize"}]
+      responses:
+        "200":
+          description: "Получить комментарии задачи"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/CommentPage"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_query"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+    post:
+      operationId: "addComment"
+      summary: "Добавить комментарий"
+      parameters: [{"$ref":"#/components/parameters/Csrf"}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: {"$ref":"#/components/schemas/AddComment"}
+      responses:
+        "201":
+          description: "Добавить комментарий"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/Comment"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_json_invalid_fields_invalid_value"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "403": {"$ref":"#/components/responses/Error403_csrf_failed"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
+        "409": {"$ref":"#/components/responses/Error409_project_archived"}
+        "415": {"$ref":"#/components/responses/Error415_unsupported_media_type"}
+  "/api/tasks/{task_id}/history/":
+    parameters: [{"$ref":"#/components/parameters/TaskId"}]
+    get:
+      operationId: "listHistory"
+      summary: "Получить историю задачи"
+      description: "Сортировка по created_at и ID по возрастанию."
+      parameters: [{"$ref":"#/components/parameters/Page"},{"$ref":"#/components/parameters/PageSize"}]
+      responses:
+        "200":
+          description: "Получить историю задачи"
+          content:
+            "application/json":
+              schema: {"$ref":"#/components/schemas/HistoryEventPage"}
+        "400": {"$ref":"#/components/responses/Error400_invalid_query"}
+        "401": {"$ref":"#/components/responses/Error401_authentication_required"}
+        "404": {"$ref":"#/components/responses/Error404_not_found"}
+        "405": {"$ref":"#/components/responses/Error405_method_not_allowed"}
 components:
   securitySchemes:
-    sessionAuth:
-      type: apiKey
-      in: cookie
-      name: sessionid
+    sessionAuth: {"type":"apiKey","in":"cookie","name":"sessionid"}
+  parameters:
+    ProjectId:
+      name: "project_id"
+      in: "path"
+      required: true
+      schema: {"type":"integer","minimum":1,"format":"int64"}
+    TaskId:
+      name: "task_id"
+      in: "path"
+      required: true
+      schema: {"type":"integer","minimum":1,"format":"int64"}
+    UserId:
+      name: "user_id"
+      in: "path"
+      required: true
+      schema: {"type":"integer","minimum":1,"format":"int64"}
+    Csrf:
+      name: "X-CSRFToken"
+      in: "header"
+      required: true
+      description: "Токен из GET /api/auth/csrf/. Отправляйте также cookie csrftoken. После входа получите свежий токен."
+      schema: {"type":"string","minLength":1}
+    Page:
+      name: "page"
+      in: "query"
+      schema: {"type":"integer","minimum":1,"maximum":999999999,"default":1}
+    PageSize:
+      name: "page_size"
+      in: "query"
+      schema: {"type":"integer","minimum":1,"maximum":100,"default":20}
+    Status:
+      name: "status"
+      in: "query"
+      schema: {"type":"string","enum":["todo","in_progress","review","done"]}
+    Priority:
+      name: "priority"
+      in: "query"
+      schema: {"type":"string","enum":["low","medium","high"]}
+    Assignee:
+      name: "assignee_id"
+      in: "query"
+      schema: {"type":"integer","minimum":1,"maximum":999999999}
+    Search:
+      name: "q"
+      in: "query"
+      description: "Подстрока в заголовке или описании после обрезки пробелов."
+      schema: {"type":"string","minLength":1,"maxLength":200}
+    Overdue:
+      name: "overdue"
+      in: "query"
+      description: "Просроченная задача имеет срок раньше текущей даты UTC и статус, отличный от done."
+      schema: {"type":"boolean"}
+  responses:
+    Error405_method_not_allowed:
+      description: "Метод не поддерживается"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["method_not_allowed"]}
+    Error400_invalid_json_invalid_fields_invalid_value_invalid_password:
+      description: "Некорректный запрос"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["invalid_json","invalid_fields","invalid_value","invalid_password"]}
+    Error403_csrf_failed:
+      description: "Запрос запрещён"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["csrf_failed"]}
+    Error409_username_taken:
+      description: "Конфликт с текущим состоянием"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["username_taken"]}
+    Error415_unsupported_media_type:
+      description: "Ожидается Content-Type application/json"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["unsupported_media_type"]}
+    Error400_invalid_json_invalid_fields_invalid_value:
+      description: "Некорректный запрос"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["invalid_json","invalid_fields","invalid_value"]}
+    Error401_invalid_credentials:
+      description: "Требуется сессия или действительные учётные данные"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["invalid_credentials"]}
+    Error401_authentication_required:
+      description: "Требуется сессия или действительные учётные данные"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["authentication_required"]}
+    Error400_invalid_query:
+      description: "Некорректный запрос"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["invalid_query"]}
+    Error404_not_found:
+      description: "Ресурс отсутствует или недоступен"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["not_found"]}
+    Error403_csrf_failed_forbidden:
+      description: "Запрос запрещён"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["csrf_failed","forbidden"]}
+    Error404_not_found_user_not_found:
+      description: "Ресурс отсутствует или недоступен"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["not_found","user_not_found"]}
+    Error409_project_archived_membership_exists:
+      description: "Конфликт с текущим состоянием"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["project_archived","membership_exists"]}
+    Error409_project_archived_owner_required_member_in_use:
+      description: "Конфликт с текущим состоянием"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["project_archived","owner_required","member_in_use"]}
+    Error400_invalid_json_invalid_fields_invalid_value_invalid_assignee:
+      description: "Некорректный запрос"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["invalid_json","invalid_fields","invalid_value","invalid_assignee"]}
+    Error409_project_archived:
+      description: "Конфликт с текущим состоянием"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["project_archived"]}
+    Error409_project_archived_invalid_transition:
+      description: "Конфликт с текущим состоянием"
+      content:
+        "application/json":
+          schema:
+            type: "object"
+            required: ["error"]
+            additionalProperties: false
+            properties:
+              error: {"type":"string","enum":["project_archived","invalid_transition"]}
+  schemas:
+    Health:
+      type: "object"
+      required: ["status"]
+      additionalProperties: false
+      properties:
+        status: {"type":"string","enum":["ok"]}
+    CsrfToken:
+      type: "object"
+      required: ["csrfToken"]
+      additionalProperties: false
+      properties:
+        csrfToken: {"type":"string","minLength":1}
+    User:
+      type: "object"
+      required: ["id","username"]
+      additionalProperties: false
+      properties:
+        id: {"type":"integer","minimum":1,"format":"int64"}
+        username: {"type":"string","minLength":3,"maxLength":30,"pattern":"^[A-Za-z0-9_.-]+$"}
+    Register:
+      type: "object"
+      required: ["username","password"]
+      additionalProperties: false
+      properties:
+        username: {"type":"string","minLength":3,"maxLength":30,"pattern":"^[A-Za-z0-9_.-]+$"}
+        password: {"type":"string","minLength":8,"maxLength":128,"format":"password","writeOnly":true}
+    Login:
+      type: "object"
+      required: ["username","password"]
+      additionalProperties: false
+      properties:
+        username: {"type":"string","maxLength":30}
+        password: {"type":"string","maxLength":128,"format":"password","writeOnly":true}
+    Project:
+      type: "object"
+      required: ["id","name","description","owner_id","archived","created_at"]
+      additionalProperties: false
+      properties:
+        id: {"type":"integer","minimum":1,"format":"int64"}
+        name: {"type":"string","minLength":1,"maxLength":100}
+        description: {"type":"string","maxLength":2000}
+        owner_id: {"type":"integer","minimum":1,"format":"int64"}
+        archived: {"type":"boolean"}
+        created_at: {"type":"string","format":"date-time"}
+    CreateProject:
+      type: "object"
+      required: ["name"]
+      additionalProperties: false
+      properties:
+        name: {"type":"string","minLength":1,"maxLength":100}
+        description: {"type":"string","maxLength":2000,"default":""}
+    UpdateProject:
+      type: "object"
+      additionalProperties: false
+      properties:
+        name: {"type":"string","minLength":1,"maxLength":100}
+        description: {"type":"string","maxLength":2000}
+        archived: {"type":"boolean"}
+      minProperties: 1
+    Member:
+      type: "object"
+      required: ["id","username","role"]
+      additionalProperties: false
+      properties:
+        id: {"type":"integer","minimum":1,"format":"int64"}
+        username: {"type":"string","minLength":3,"maxLength":30,"pattern":"^[A-Za-z0-9_.-]+$"}
+        role: {"type":"string","enum":["owner","member"]}
+    AddMember:
+      type: "object"
+      required: ["username"]
+      additionalProperties: false
+      properties:
+        username: {"type":"string","minLength":3,"maxLength":30}
+    Task:
+      type: "object"
+      required: ["id","project_id","title","description","priority","assignee_id","due_date","reporter_id","status","created_at","updated_at"]
+      additionalProperties: false
+      properties:
+        id: {"type":"integer","minimum":1,"format":"int64"}
+        project_id: {"type":"integer","minimum":1,"format":"int64"}
+        title: {"type":"string","minLength":1,"maxLength":200}
+        description: {"type":"string","maxLength":10000}
+        priority: {"type":"string","enum":["low","medium","high"]}
+        assignee_id: {"type":"integer","minimum":1,"format":"int64","nullable":true}
+        due_date: {"type":"string","format":"date","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","nullable":true}
+        reporter_id: {"type":"integer","minimum":1,"format":"int64"}
+        status: {"type":"string","enum":["todo","in_progress","review","done"]}
+        created_at: {"type":"string","format":"date-time"}
+        updated_at: {"type":"string","format":"date-time"}
+    CreateTask:
+      type: "object"
+      required: ["title"]
+      additionalProperties: false
+      properties:
+        title: {"type":"string","minLength":1,"maxLength":200}
+        description: {"type":"string","maxLength":10000,"default":""}
+        priority: {"type":"string","enum":["low","medium","high"],"default":"medium"}
+        assignee_id: {"type":"integer","minimum":1,"format":"int64","nullable":true,"default":null}
+        due_date: {"type":"string","format":"date","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","nullable":true,"default":null}
+    UpdateTask:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title: {"type":"string","minLength":1,"maxLength":200}
+        description: {"type":"string","maxLength":10000}
+        priority: {"type":"string","enum":["low","medium","high"]}
+        assignee_id: {"type":"integer","minimum":1,"format":"int64","nullable":true}
+        due_date: {"type":"string","format":"date","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","nullable":true}
+      minProperties: 1
+    Transition:
+      type: "object"
+      required: ["status"]
+      additionalProperties: false
+      properties:
+        status: {"type":"string","enum":["todo","in_progress","review","done"]}
+    Comment:
+      type: "object"
+      required: ["id","task_id","author_id","text","created_at"]
+      additionalProperties: false
+      properties:
+        id: {"type":"integer","minimum":1,"format":"int64"}
+        task_id: {"type":"integer","minimum":1,"format":"int64"}
+        author_id: {"type":"integer","minimum":1,"format":"int64"}
+        text: {"type":"string","minLength":1,"maxLength":2000}
+        created_at: {"type":"string","format":"date-time"}
+    AddComment:
+      type: "object"
+      required: ["text"]
+      additionalProperties: false
+      properties:
+        text: {"type":"string","minLength":1,"maxLength":2000}
+    Summary:
+      type: "object"
+      required: ["total","by_status","overdue"]
+      additionalProperties: false
+      properties:
+        total: {"type":"integer","minimum":0}
+        by_status:
+          type: "object"
+          required: ["todo","in_progress","review","done"]
+          additionalProperties: false
+          properties:
+            todo: {"type":"integer","minimum":0}
+            in_progress: {"type":"integer","minimum":0}
+            review: {"type":"integer","minimum":0}
+            done: {"type":"integer","minimum":0}
+        overdue: {"type":"integer","minimum":0}
+    TaskCreated:
+      type: "object"
+      required: ["id","task_id","actor_id","kind","data","created_at"]
+      additionalProperties: false
+      properties:
+        id: {"type":"integer","minimum":1,"format":"int64"}
+        task_id: {"type":"integer","minimum":1,"format":"int64"}
+        actor_id: {"type":"integer","minimum":1,"format":"int64"}
+        kind: {"type":"string","enum":["task_created"]}
+        data:
+          type: "object"
+          additionalProperties: false
+          properties: {}
+        created_at: {"type":"string","format":"date-time"}
+    TaskUpdated:
+      type: "object"
+      required: ["id","task_id","actor_id","kind","data","created_at"]
+      additionalProperties: false
+      properties:
+        id: {"type":"integer","minimum":1,"format":"int64"}
+        task_id: {"type":"integer","minimum":1,"format":"int64"}
+        actor_id: {"type":"integer","minimum":1,"format":"int64"}
+        kind: {"type":"string","enum":["task_updated"]}
+        data:
+          type: "object"
+          required: ["changes"]
+          additionalProperties: false
+          properties:
+            changes:
+              type: "object"
+              additionalProperties: false
+              properties:
+                title:
+                  type: "object"
+                  required: ["old","new"]
+                  additionalProperties: false
+                  properties:
+                    old: {"type":"string","minLength":1,"maxLength":200}
+                    new: {"type":"string","minLength":1,"maxLength":200}
+                description:
+                  type: "object"
+                  required: ["old","new"]
+                  additionalProperties: false
+                  properties:
+                    old: {"type":"string","maxLength":10000}
+                    new: {"type":"string","maxLength":10000}
+                priority:
+                  type: "object"
+                  required: ["old","new"]
+                  additionalProperties: false
+                  properties:
+                    old: {"type":"string","enum":["low","medium","high"]}
+                    new: {"type":"string","enum":["low","medium","high"]}
+                assignee_id:
+                  type: "object"
+                  required: ["old","new"]
+                  additionalProperties: false
+                  properties:
+                    old: {"type":"integer","minimum":1,"format":"int64","nullable":true}
+                    new: {"type":"integer","minimum":1,"format":"int64","nullable":true}
+                due_date:
+                  type: "object"
+                  required: ["old","new"]
+                  additionalProperties: false
+                  properties:
+                    old: {"type":"string","format":"date","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","nullable":true}
+                    new: {"type":"string","format":"date","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","nullable":true}
+              minProperties: 1
+        created_at: {"type":"string","format":"date-time"}
+    StatusChanged:
+      type: "object"
+      required: ["id","task_id","actor_id","kind","data","created_at"]
+      additionalProperties: false
+      properties:
+        id: {"type":"integer","minimum":1,"format":"int64"}
+        task_id: {"type":"integer","minimum":1,"format":"int64"}
+        actor_id: {"type":"integer","minimum":1,"format":"int64"}
+        kind: {"type":"string","enum":["status_changed"]}
+        data:
+          type: "object"
+          required: ["from","to"]
+          additionalProperties: false
+          properties:
+            from: {"type":"string","enum":["todo","in_progress","review","done"]}
+            to: {"type":"string","enum":["todo","in_progress","review","done"]}
+        created_at: {"type":"string","format":"date-time"}
+    CommentAdded:
+      type: "object"
+      required: ["id","task_id","actor_id","kind","data","created_at"]
+      additionalProperties: false
+      properties:
+        id: {"type":"integer","minimum":1,"format":"int64"}
+        task_id: {"type":"integer","minimum":1,"format":"int64"}
+        actor_id: {"type":"integer","minimum":1,"format":"int64"}
+        kind: {"type":"string","enum":["comment_added"]}
+        data:
+          type: "object"
+          required: ["comment_id"]
+          additionalProperties: false
+          properties:
+            comment_id: {"type":"integer","minimum":1,"format":"int64"}
+        created_at: {"type":"string","format":"date-time"}
+    HistoryEvent:
+      oneOf: [{"$ref":"#/components/schemas/TaskCreated"},{"$ref":"#/components/schemas/TaskUpdated"},{"$ref":"#/components/schemas/StatusChanged"},{"$ref":"#/components/schemas/CommentAdded"}]
+    ProjectPage:
+      type: "object"
+      required: ["count","results"]
+      additionalProperties: false
+      properties:
+        count: {"type":"integer","minimum":0}
+        results:
+          type: "array"
+          items: {"$ref":"#/components/schemas/Project"}
+    MemberPage:
+      type: "object"
+      required: ["count","results"]
+      additionalProperties: false
+      properties:
+        count: {"type":"integer","minimum":0}
+        results:
+          type: "array"
+          items: {"$ref":"#/components/schemas/Member"}
+    TaskPage:
+      type: "object"
+      required: ["count","results"]
+      additionalProperties: false
+      properties:
+        count: {"type":"integer","minimum":0}
+        results:
+          type: "array"
+          items: {"$ref":"#/components/schemas/Task"}
+    CommentPage:
+      type: "object"
+      required: ["count","results"]
+      additionalProperties: false
+      properties:
+        count: {"type":"integer","minimum":0}
+        results:
+          type: "array"
+          items: {"$ref":"#/components/schemas/Comment"}
+    HistoryEventPage:
+      type: "object"
+      required: ["count","results"]
+      additionalProperties: false
+      properties:
+        count: {"type":"integer","minimum":0}
+        results:
+          type: "array"
+          items: {"$ref":"#/components/schemas/HistoryEvent"}
